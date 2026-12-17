@@ -179,7 +179,7 @@ function InvoiceFormFields({ existing }) {
           <div className="field-grid">
             <label className="field">
               Issue date
-              <input className="input" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+              <input className="input" type="date" required value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
             </label>
             <label className="field">
               Payment term (days)

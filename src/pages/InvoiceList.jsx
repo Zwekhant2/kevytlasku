@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { useInvoices } from '../context/InvoiceContext'
 import { invoiceTotals } from '../lib/calc'
@@ -27,15 +28,26 @@ const SORT_COLUMNS = {
 
 export default function InvoiceList() {
   const { invoices, loading, error, refresh } = useInvoices()
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [searchTerm, setSearchTerm] = useState('')
+  const [params, setParams] = useSearchParams()
+  const statusFilter = STATUS_FILTERS.find(f => f.value === params.get('status'))?.value ?? 'all'
+  const searchTerm = params.get('q') ?? ''
+
+  function updateFilters(changes) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next, { replace: true })
+  }
   const [sort, setSort] = useState({ key: 'issueDate', direction: 'desc' })
 
   const filteredInvoices = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
     return invoices.filter((invoice) => {
       const matchesStatus = statusFilter === 'all' || invoice.status === statusFilter
-      const matchesSearch = term === '' || invoice.client.name.toLowerCase().includes(term)
+      const matchesSearch = term === '' || invoice.client.name.toLowerCase().includes(term) ||
+        String(invoice.invoiceNumber).toLowerCase().includes(term)
       return matchesStatus && matchesSearch
     })
   }, [invoices, statusFilter, searchTerm])
@@ -72,10 +84,10 @@ export default function InvoiceList() {
         <input
           type="search"
           className="input"
-          placeholder="Search by client name…"
+          placeholder="Client or invoice number…"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          aria-label="Search invoices by client name"
+          onChange={(e) => updateFilters({ q: e.target.value })}
+          aria-label="Search invoices by client or invoice number"
         />
         <div className="status-filter" role="group" aria-label="Filter by status">
           {STATUS_FILTERS.map((filter) => (
@@ -83,13 +95,21 @@ export default function InvoiceList() {
               key={filter.value}
               type="button"
               className={statusFilter === filter.value ? 'active' : ''}
-              onClick={() => setStatusFilter(filter.value)}
+              aria-pressed={statusFilter === filter.value}
+              onClick={() => updateFilters({ status: filter.value === 'all' ? '' : filter.value })}
             >
               {filter.label}
             </button>
           ))}
         </div>
       </div>
+
+      {!loading && !error && hasFiltersActive && (
+        <div className="filter-results">
+          <span role="status">{filteredInvoices.length} of {invoices.length} invoices</span>
+          <button type="button" onClick={() => updateFilters({ q: '', status: '' })}>Clear filters</button>
+        </div>
+      )}
 
       {loading && (
         <div className="invoice-table-scroll" aria-hidden="true">

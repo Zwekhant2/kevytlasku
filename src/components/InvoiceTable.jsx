@@ -16,6 +16,7 @@ export default function InvoiceTable({ invoices, sort, onSort }) {
         <thead>
           <tr>
             {COLUMNS.map((column) => {
+              if (!onSort) return <th className="static-heading" key={column.key}>{column.label}</th>
               const active = sort.key === column.key
               return (
                 <th key={column.key} aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>

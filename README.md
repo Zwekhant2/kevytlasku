@@ -1,60 +1,66 @@
-![Dashboard](docs/dashboard.png)
+# Kevytlasku
 
-# kevytlasku
+[Live demo](https://kevytlasku.vercel.app) · React 19 · ASP.NET Core 8 · SQLite · Dapper
 
-An invoicing app for Finnish light entrepreneurs (*kevytyrittäjät*) — people who bill clients
-through a service that takes a percentage-based fee per invoice, without running their own
-company. Create an invoice, track its status, and see exactly what you'd be paid after Finnish
-VAT and that service fee.
+Finnish light entrepreneurs (*kevytyrittäjät*) bill clients through an invoicing service. Kevytlasku helps them answer two questions. How much will I receive after VAT and service fees? Which clients should I follow up with today?
 
-**Live demo:** https://kevytlasku.vercel.app
-**Repo:** https://github.com/Zwekhant2/kevytlasku
+This is a shared portfolio demo without account isolation. Use fictional data only.
 
-## Run it locally
+![Dashboard showing outstanding balances, monthly invoice totals and recent invoices](docs/dashboard.png)
 
+## Follow an unpaid invoice
+
+1. Open **Review receivables** under the outstanding balance. Sent and overdue invoices appear in due-date order.
+2. Select **31–60 days**. The URL preserves the selection across reloads. Open a row to inspect the invoice or export that group to CSV.
+3. In a local copy, edit an invoice and mark it paid. Return to the dashboard to see its gross amount leave the outstanding balance.
+
+![Receivables grouped by days past due](docs/receivables.png)
+
+The screenshots use fictional data and a fixed date. In this example, Aalto Studio owes €1,035.38. The invoice is still marked Sent, but its June 21 due date makes it 52 days late on August 12. The report catches that discrepancy without rewriting the invoice.
+
+## Engineering decisions
+
+| Problem | Implementation |
+| --- | --- |
+| A single invoice can mix VAT rates | [Calculation functions](src/lib/calc.js) round VAT by line and group by rate. A €100 line at 25.5% and a €50 line at 10% produce €180.50 gross. A 1.9% fee on €150 net leaves €147.15 before income tax. |
+| Daylight saving changes the length of a day | [Receivables](src/lib/receivables.js) compares calendar dates at UTC midnight using the viewer’s local date as today. Invalid dates stay visible for review. The report sums rounded gross amounts in cents. |
+| Exported totals must match the screen | [The report](src/pages/Receivables.jsx) renders and exports the same filtered rows. CSV fields escape quotes and guard against common spreadsheet formula prefixes. |
+| An edit can replace multiple line items | [InvoiceStore](api/InvoiceStore.cs) updates the invoice and replaces its lines in a single SQLite transaction. The database enforces unique invoice numbers and valid statuses. |
+
+## Run locally
+
+Use Node.js 24 and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Run the frontend from the project root.
+
+```sh
+npm ci
+npm run dev
 ```
-git clone https://github.com/Zwekhant2/kevytlasku.git
-cd kevytlasku
-npm install && npm run dev          # http://localhost:5173
+
+In another terminal, start the API. It seeds a new local database on first run.
+
+```sh
+cd api
+dotnet run
 ```
 
-In a second terminal (needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)):
+Open http://localhost:5173. The default API address is http://localhost:5200. Set VITE_API_URL to override it.
 
+## Verify the app
+
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:browser
+dotnet build api --configuration Release
+npm run test:api
 ```
-cd api && dotnet run                # http://localhost:5200, seeds kevytlasku.db on first run
-```
 
-Tests (`calc.js` and the line-item reducer — the two places a bug would cost money):
+The [browser test](tests/receivables.mjs) starts a production preview on port 4173 and intercepts API calls with fixed data. It checks filtering, reloads and downloaded CSV contents at three viewport widths. Set SCREENSHOTS=1 to regenerate the README images. [GitHub Actions](.github/workflows/checks.yml) also builds and tests the API on pushes and pull requests.
 
-```
-npm run test
-```
+The [API integration test](tests/api.mjs) launches the Release build on a random loopback port with a fresh temporary SQLite database. It covers invalid dates, invoice creation, duplicate conflicts, a failed line-item replacement that must roll back, and marking an invoice paid.
 
-## Architecture
+## Limitations
 
-Money math lives in one dependency-free file, `src/lib/calc.js` — pure functions, unit-tested
-apart from React. Line items are edited through a `useReducer`, not five `useState` calls,
-because add/remove/update all transform the same array and a reducer keeps that testable on its
-own. `InvoiceContext` is the single source of truth, so the dashboard, list, form, and detail
-view stay in sync with no manual refetching. The frontend never touches persistence directly —
-`src/api/invoices.js` is the only file that talks to the backend, which is why swapping a
-localStorage mock for a real .NET 8 + SQLite API (Dapper, two tables, a `CHECK` constraint on
-status) touched that one file and nothing else.
-
-## Decisions and trade-offs
-
-`unitPrice` always excludes VAT — decided once, never mixed with VAT-inclusive figures, since
-that mix-up is the most common bug in invoicing software. VAT totals **per rate** (an invoice can
-mix 25.5%, 14%, and 10% lines) rather than on the grand total, because rounding each line first
-gives a different, correct answer. The service fee is charged on net, not gross — a business
-decision, documented rather than assumed. Totals are computed on every read, never stored, so
-they can't drift from the line items; they'd need freezing at send-time in a system where
-historical figures must survive a later VAT-rate change. "Paid this month" is approximated from
-`issueDate`, since the data model has no separate paid-on date.
-
-## Out of scope, and what's next
-
-Authentication, real email sending, PDF export, and payment integration are deliberately left
-out — this is a portfolio piece focused on invoice math, form state, and a real (if small)
-persistence layer, not a production billing system. Next: auth and multi-user accounts, PDF
-export of the print view, multi-currency, and freezing totals at send-time.
+The chart groups invoices by issue month, including drafts. Paid amounts use issue dates because the app does not record payment dates. Every user shares the same records. Before handling real invoices, the app would need account isolation, additional input limits, a reviewed tax configuration and historical records of issued invoices and payments.

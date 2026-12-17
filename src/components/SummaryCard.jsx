@@ -1,9 +1,12 @@
-export default function SummaryCard({ label, value, hint, tone }) {
+import { Link } from 'react-router-dom'
+import StatusBadge from './StatusBadge'
+
+export default function SummaryCard({ status, value }) {
   return (
-    <div className={`summary-card${tone ? ` summary-card--${tone}` : ''}`}>
-      <p className="summary-card-label">{label}</p>
-      <p className="summary-card-value">{value}</p>
-      {hint && <p className="summary-card-hint">{hint}</p>}
-    </div>
+    <Link className="summary-card" to={`/invoices?status=${status}`}>
+      <StatusBadge status={status} />
+      <span className="summary-card-value">{value}</span>
+      <span aria-hidden="true">→</span>
+    </Link>
   )
 }

@@ -38,14 +38,14 @@ app.MapPost("/api/invoices", async (InvoiceInput input) =>
     using var db = InvoiceStore.OpenConnection();
     var created = await InvoiceStore.CreateAsync(db, input);
     return Results.Created($"/api/invoices/{created.Id}", created);
-});
+}).AddEndpointFilter(InvoiceValidation.OnWrite);
 
 app.MapPut("/api/invoices/{id}", async (string id, InvoiceInput input) =>
 {
     using var db = InvoiceStore.OpenConnection();
     var updated = await InvoiceStore.UpdateAsync(db, id, input);
     return updated is not null ? Results.Ok(updated) : Results.NotFound(new { message = $"Invoice {id} not found" });
-});
+}).AddEndpointFilter(InvoiceValidation.OnWrite);
 
 app.MapGet("/api/settings", async () =>
 {

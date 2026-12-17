@@ -1,3 +1,6 @@
+import { isOutstanding } from '../lib/receivables'
+import { Link } from 'react-router-dom'
+import InvoiceTable from '../components/InvoiceTable'
 import { useMemo } from 'react'
 import { useInvoices } from '../context/InvoiceContext'
 import { useCountUp } from '../hooks/useCountUp'
@@ -21,7 +24,7 @@ export default function Dashboard() {
       counts[invoice.status] = (counts[invoice.status] ?? 0) + 1
       const { gross } = invoiceTotals(invoice)
 
-      if (invoice.status === 'sent' || invoice.status === 'overdue') {
+      if (isOutstanding(invoice)) {
         outstanding += gross
       }
       // Paid-this-month is approximated from issueDate, since the data model
@@ -33,6 +36,10 @@ export default function Dashboard() {
 
     return { counts, outstanding, paidThisMonth }
   }, [invoices])
+
+  const recent = useMemo(() => [...invoices]
+    .sort((a, b) => b.issueDate.localeCompare(a.issueDate))
+    .slice(0, 5), [invoices])
 
   const monthly = useMemo(() => monthlyTotals(invoices), [invoices])
 
@@ -73,40 +80,40 @@ export default function Dashboard() {
         </>
       ) : (
         <>
-          <div className="hero-balance">
-            <div className="hero-balance-orb hero-balance-orb--1" aria-hidden="true" />
-            <div className="hero-balance-orb hero-balance-orb--2" aria-hidden="true" />
-            <p className="hero-balance-label">Outstanding</p>
-            <p className="hero-balance-value">{formatCurrency(animatedOutstanding)}</p>
-            <p className="hero-balance-hint">Across every sent and overdue invoice</p>
-            <div className="hero-balance-stats">
-              <div className="hero-balance-stat">
-                <span className="hero-balance-stat-value">{Math.round(animatedCounts.sent)}</span>
-                <span className="hero-balance-stat-label">Sent</span>
-              </div>
-              <div className="hero-balance-stat">
-                <span className="hero-balance-stat-value">{Math.round(animatedCounts.overdue)}</span>
-                <span className="hero-balance-stat-label">Overdue</span>
-              </div>
-              <div className="hero-balance-stat">
-                <span className="hero-balance-stat-value">{formatCurrency(animatedPaidThisMonth)}</span>
-                <span className="hero-balance-stat-label">Paid {formatMonthLabel()}</span>
+          <div className="overview">
+            <div className="hero-balance">
+              <svg className="waves" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
+                {Array.from({ length: 28 }, (_, i) => (
+                  <path key={i} d={`M100 260 C350 ${260-i*4} 220 ${150-i*7} 430 ${120-i*7}`} />
+                ))}
+              </svg>
+              <p className="hero-balance-label">Outstanding</p>
+              <p className="hero-balance-value">{formatCurrency(animatedOutstanding)}</p>
+              <Link className="hero-balance-hint" to="/receivables">Review receivables →</Link>
+              <div className="hero-balance-stats">
+                <span>Paid · issued in {formatMonthLabel()}</span>
+                <strong>{formatCurrency(animatedPaidThisMonth)}</strong>
               </div>
             </div>
+            <RevenueChart months={monthly} />
           </div>
-
-          <RevenueChart months={monthly} />
 
           <div className="summary-grid">
             {STATUS_ORDER.map((status) => (
               <SummaryCard
                 key={status}
-                label={status[0].toUpperCase() + status.slice(1)}
+                status={status}
                 value={Math.round(animatedCounts[status])}
-                tone={status === 'overdue' ? 'danger' : undefined}
               />
             ))}
           </div>
+          <div className="recent-header">
+            <h2>Recent invoices</h2>
+            <Link to="/invoices">View all →</Link>
+          </div>
+          {recent.length ? <InvoiceTable invoices={recent} /> : (
+            <p>No invoices yet. <Link to="/invoices/new">Create your first invoice</Link></p>
+          )}
         </>
       )}
     </section>
